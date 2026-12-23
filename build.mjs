@@ -78,6 +78,19 @@ async function main() {
   // 3. schede prodotto
   for (const p of prodotti) await writeFile(path.join(DIST, `${p.slug}.html`), paginaProdotto(p), 'utf8');
 
+  // 3b. indice per la ricerca nel sito (caricato dalla lente nell'intestazione)
+  const indice = prodotti.map(p => ({
+    t: p.titolo,
+    n: p.nome || '',
+    c: p.categoria,
+    cn: (CAT[p.categoria] || {}).nome || p.categoria,
+    u: `${p.slug}.html`,
+    d: short(paragrafi(p.descrizione)[0] || '', 140),
+    k: (p.caratteristiche || []).map(c => `${c.etichetta || ''} ${c.valore || ''}`).join(' ').replace(/\s+/g, ' ').trim().slice(0, 400),
+    i: imgSrc(p),
+  }));
+  await writeFile(path.join(DIST, 'ricerca.json'), JSON.stringify(indice), 'utf8');
+
   // 4. pagine fisse: griglie al posto del segnaposto
   const perCat = {};
   for (const p of prodotti) (perCat[p.categoria] ||= []).push(p);
