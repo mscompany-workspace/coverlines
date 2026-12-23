@@ -47,6 +47,9 @@
         </li>
       </ul>
     </nav>
+    <button class="search-btn" id="search-btn" type="button" aria-label="Cerca un prodotto" title="Cerca un prodotto">
+      <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
     <a href="diventa-rivenditore.html" class="nav-cta">Diventa rivenditore</a>
     <button class="burger" id="burger" aria-label="Apri menu" aria-expanded="false">
       <svg viewBox="0 0 24 24" fill="none"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -103,7 +106,7 @@
       </div>
     </div>
     <div class="ft-bottom">
-      <span class="mono">&copy; 2026 Coverlines S.r.l. &mdash; P.IVA 00000000000</span>
+      <span class="mono">&copy; 2026 Coverlines S.r.l. &mdash; P.IVA IT06816591215</span>
       <span class="mono">Schermatura &middot; Protezione &middot; Isolamento</span>
     </div>
   </div>
@@ -154,6 +157,156 @@
   }
 
 
+
+
+  // ---------- HERO VIDEO: avvia solo il video visibile (desktop o mobile) ----------
+  (function(){
+    var vids = document.querySelectorAll('.hero-media .hv');
+    if (!vids.length) return;
+    var mq = window.matchMedia('(max-width:780px)');
+    function sync(){
+      vids.forEach(function(v){
+        var mobile = v.classList.contains('hv-mobile');
+        var show = mobile === mq.matches;
+        if (show) {
+          if (v.preload === 'none') v.preload = 'auto';
+          if (v.readyState === 0) v.load();
+          var pr = v.play(); if (pr && pr.catch) pr.catch(function(){});
+        } else { v.pause(); }
+      });
+    }
+    sync();
+    (mq.addEventListener ? mq.addEventListener('change', sync) : mq.addListener(sync));
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) sync(); });
+  })();
+
+  // ---------- RICERCA PRODOTTI (lente nell'intestazione) ----------
+  (function () {
+    var btn = document.getElementById('search-btn'); if (!btn) return;
+    var CATS = [['zanzariere','Zanzariere'],['tapparelle','Tapparelle'],['frangisole','Frangisole'],
+                ['cassonetti','Cassonetti coibentati'],['automazioni','Automazioni'],['accessori','Accessori tapparelle']];
+    var ov, input, res, indice = null, caricamento = null, attivo = -1, risultati = [];
+
+    var norm = function (t) {
+      return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[×x]/g, 'x');
+    };
+    var escH = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+    var evid = function (testo, parole) {
+      var out = escH(testo);
+      parole.forEach(function (w) {
+        if (w.length < 2) return;
+        var re = new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig');
+        out = out.replace(re, '<mark>$1</mark>');
+      });
+      return out;
+    };
+
+    function costruisci() {
+      ov = document.createElement('div');
+      ov.className = 'search-ov';
+      ov.innerHTML =
+        '<div class="search-box" role="dialog" aria-modal="true" aria-label="Cerca un prodotto">' +
+          '<div class="search-head">' +
+            '<svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+            '<input type="search" class="search-in" placeholder="Cerca un prodotto, un modello, una misura…" autocomplete="off" spellcheck="false" aria-label="Cerca">' +
+            '<button type="button" class="search-close" aria-label="Chiudi">Esc</button>' +
+          '</div>' +
+          '<div class="search-res" role="listbox"></div>' +
+          '<div class="search-foot"><span>&uarr;&darr; per scorrere</span><span>Invio per aprire</span><span>Esc per chiudere</span></div>' +
+        '</div>';
+      document.body.appendChild(ov);
+      input = ov.querySelector('.search-in');
+      res = ov.querySelector('.search-res');
+      ov.addEventListener('click', function (e) { if (e.target === ov) chiudi(); });
+      ov.querySelector('.search-close').addEventListener('click', chiudi);
+      input.addEventListener('input', function () { cerca(input.value); });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); muovi(1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); muovi(-1); }
+        else if (e.key === 'Enter') { var a = res.querySelector('.sr-item.on') || res.querySelector('.sr-item'); if (a) location.href = a.getAttribute('href'); }
+      });
+      mostraCategorie();
+    }
+
+    function mostraCategorie() {
+      attivo = -1; risultati = [];
+      res.innerHTML = '<p class="sr-hint">Scrivi il nome di un prodotto, un modello (es. Plissè, Evotwin) o una misura (es. 13x55). Oppure scegli una categoria:</p>' +
+        '<div class="sr-cats">' + CATS.map(function (c) { return '<a href="' + c[0] + '.html">' + c[1] + '</a>'; }).join('') + '</div>';
+    }
+
+    function carica() {
+      if (indice || caricamento) return caricamento;
+      caricamento = fetch('ricerca.json').then(function (r) { return r.json(); }).then(function (j) {
+        indice = j.map(function (p) {
+          p._t = norm(p.t + ' ' + p.n); p._c = norm(p.cn); p._d = norm(p.d + ' ' + p.k); return p;
+        });
+        return indice;
+      }).catch(function () { indice = []; });
+      return caricamento;
+    }
+
+    function cerca(q) {
+      var parole = norm(q).split(/\s+/).filter(Boolean);
+      if (!parole.length) { mostraCategorie(); return; }
+      carica().then(function () {
+        risultati = indice.map(function (p) {
+          var punti = 0;
+          for (var i = 0; i < parole.length; i++) {
+            var w = parole[i];
+            if (p._t.indexOf(w) > -1) punti += 4;
+            else if (p._c.indexOf(w) > -1) punti += 2;
+            else if (p._d.indexOf(w) > -1) punti += 1;
+            else return null;
+          }
+          var intera = parole.join(' ');
+          if (p._t.indexOf(intera) > -1) punti += 3;
+          var nomeN = norm(p.n);
+          if (nomeN && nomeN === intera) punti += 8;            // il nome commerciale è esattamente quello cercato
+          else if (nomeN && nomeN.indexOf(intera) === 0) punti += 4; // ...o inizia così
+          return { p: p, punti: punti };
+        }).filter(Boolean).sort(function (a, b) { return b.punti - a.punti || a.p.t.localeCompare(b.p.t, 'it'); }).slice(0, 30);
+        attivo = -1;
+        if (!risultati.length) {
+          res.innerHTML = '<p class="sr-hint">Nessun prodotto trovato per &ldquo;' + escH(q) + '&rdquo;.<br>Prova con un termine diverso o <a href="contatti.html">scrivici</a>: ti aiutiamo noi.</p>';
+          return;
+        }
+        var raw = String(q).trim().split(/\s+/);
+        res.innerHTML = risultati.map(function (r) {
+          var p = r.p;
+          return '<a class="sr-item" href="' + escH(p.u) + '" role="option">' +
+            '<span class="sr-img">' + (p.i ? '<img src="' + escH(p.i) + '" alt="" loading="lazy">' : '') + '</span>' +
+            '<span class="sr-txt"><b>' + evid(p.t, raw) + '</b><small>' + escH(p.cn) + (p.n && norm(p.n) !== norm(p.t) ? ' &middot; ' + evid(p.n, raw) : '') + '</small></span>' +
+            '<span class="sr-go">&rarr;</span></a>';
+        }).join('') + '<p class="sr-count">' + risultati.length + (risultati.length === 1 ? ' prodotto trovato' : ' prodotti trovati') + '</p>';
+      });
+    }
+
+    function muovi(d) {
+      var items = res.querySelectorAll('.sr-item'); if (!items.length) return;
+      attivo = (attivo + d + items.length) % items.length;
+      items.forEach(function (el, i) { el.classList.toggle('on', i === attivo); });
+      items[attivo].scrollIntoView({ block: 'nearest' });
+    }
+
+    function apri() {
+      if (!ov) costruisci();
+      ov.classList.add('open'); document.body.classList.add('search-open');
+      carica();
+      setTimeout(function () { input.focus(); input.select(); }, 30);
+    }
+    function chiudi() {
+      if (!ov) return;
+      ov.classList.remove('open'); document.body.classList.remove('search-open');
+      btn.focus();
+    }
+
+    btn.addEventListener('click', apri);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && ov && ov.classList.contains('open')) { chiudi(); return; }
+      var inCampo = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '') || (e.target && e.target.isContentEditable);
+      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !inCampo)) { e.preventDefault(); apri(); }
+    });
+  })();
 
   // FAQ accordion (any page with .faq-q)
   document.querySelectorAll('.faq-q').forEach(function (btn) {
